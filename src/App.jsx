@@ -109,12 +109,11 @@ function AuthPage({ onAuthSuccess }) {
         return;
       }
 
+      if (!data.token) throw new Error('The server did not return an authentication token.');
       onAuthSuccess({
-      id: data.user.id,
-      name: data.user.name,
-     email: data.user.email,
-     photo
-    });
+        user: { id: data.user.id, name: data.user.name, email: data.user.email, photo },
+        token: data.token
+      });
 
     } catch (error) {
       console.error('Authentication error:', error);
@@ -531,7 +530,7 @@ function AuthPage({ onAuthSuccess }) {
 // ==========================================
 // 2. INTRO EXPERIENCE SCREEN (POST-LOGIN)
 // ==========================================
-function IntroScreen({ user, onContinue, onBackToIntro }) {
+function IntroScreen({ user, mode, setMode, onContinue, onBackToIntro }) {
   return (
     <div style={{
       minHeight: '100vh',
@@ -724,6 +723,11 @@ function IntroScreen({ user, onContinue, onBackToIntro }) {
 
         </motion.div>
 
+        <div style={{ display: 'flex', justifyContent: 'center', gap: '12px', flexWrap: 'wrap', margin: '0 0 20px' }}>
+          <button type="button" onClick={() => setMode('personal')} style={{ padding: '10px 18px', borderRadius: '24px', border: mode === 'personal' ? '2px solid #ec4899' : '1px solid rgba(255,255,255,.2)', background: mode === 'personal' ? 'rgba(236,72,153,.2)' : 'rgba(255,255,255,.05)', color: '#fff', fontWeight: 800, cursor: 'pointer' }}>Personal Powers</button>
+          <button type="button" onClick={() => setMode('professional')} style={{ padding: '10px 18px', borderRadius: '24px', border: mode === 'professional' ? '2px solid #38bdf8' : '1px solid rgba(255,255,255,.2)', background: mode === 'professional' ? 'rgba(56,189,248,.2)' : 'rgba(255,255,255,.05)', color: '#fff', fontWeight: 800, cursor: 'pointer' }}>Professional Powers</button>
+        </div>
+
         <motion.button 
           whileHover={{ scale: 1.04, boxShadow: '0 0 40px rgba(236, 72, 153, 0.6)' }}
           whileTap={{ scale: 0.96 }}
@@ -745,13 +749,14 @@ function IntroScreen({ user, onContinue, onBackToIntro }) {
 // ==========================================
 // 3. MAIN APP & TRUMP CARD BUILDER (WITH AI INSIGHTS & SUMMARY)
 // ==========================================
-function PowersBuilder({ user, mode, onBackToIntro }) {
+function PowersBuilder({ user, token, mode, onBackToIntro }) {
   const isProf = mode === 'professional';
   const [backendPowers, setBackendPowers] = useState([]);
   const loadSavedSelections = async () => {
   try {
    const response = await fetch(
-  `https://personal-powers-backend.onrender.com/api/selections/${user.id}`
+  'https://personal-powers-backend.onrender.com/api/selections/me',
+  { headers: { Authorization: `Bearer ${token}` } }
 );
 
     const data = await response.json();
@@ -769,10 +774,9 @@ function PowersBuilder({ user, mode, onBackToIntro }) {
     console.error("Error loading saved selections:", error);
   }
 };
-  const powersToDisplay =
-  backendPowers && Object.keys(backendPowers).length > 0
-    ? backendPowers
-    : POWERS_DATA;
+  const powersToDisplay = Array.isArray(backendPowers)
+    ? { 'Professional Powers': backendPowers }
+    : (backendPowers && Object.keys(backendPowers).length > 0 ? backendPowers : POWERS_DATA);
 
 useEffect(() => {
   const url = isProf
@@ -833,12 +837,10 @@ useEffect(() => {
     const response = await fetch('https://personal-powers-backend.onrender.com/api/selections', {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
       },
-      body: JSON.stringify({
-        userId: user?.id,
-        selections
-      })
+      body: JSON.stringify({ selections })
     });
 
     const data = await response.json();
@@ -1283,12 +1285,13 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [step, setStep] = useState('auth'); // 'auth' -> 'intro' -> 'builder'
   const [mode, setMode] = useState('personal'); // 'personal' or 'professional'
+  const [token, setToken] = useState(null);
 
   return (
     <>
-      {step === 'auth' && <AuthPage onAuthSuccess={(u) => { setUser(u); setStep('intro'); }} />}
+      {step === 'auth' && <AuthPage onAuthSuccess={({ user: u, token: authToken }) => { setUser(u); setToken(authToken); setStep('intro'); }} />}
       {step === 'intro' && <IntroScreen user={user} mode={mode} setMode={setMode} onContinue={() => setStep('builder')} onBackToIntro={() => {setUser(null); setStep('auth')}}/>}
-      {step === 'builder' && <PowersBuilder user={user} mode={mode} onBackToIntro={() => setStep('intro')} />}
+      {step === 'builder' && <PowersBuilder user={user} token={token} mode={mode} onBackToIntro={() => setStep('intro')} />}
     </>
   );
 }
